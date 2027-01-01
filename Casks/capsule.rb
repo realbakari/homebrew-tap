@@ -1,6 +1,6 @@
 cask "capsule" do
-  version "0.27.0"
-  sha256 "e86018d4596ca069b256a7b3caaae97dcaee36f924672ced9e10c37e77950392"
+  version "0.28.0"
+  sha256 "d206b2b0aa662abee9b7d7ee8aa1a66c8383d91480053fca227cbdc7b7510f4b"
 
   url "https://github.com/realbakari/Capsule-App/releases/download/v#{version}/Capsule-#{version}-arm64.dmg"
   name "Capsule"
