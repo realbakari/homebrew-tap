@@ -1,0 +1,48 @@
+name: Follow Capsule's releases
+
+on:
+  schedule:
+    - cron: '43 */6 * * *'
+  workflow_dispatch:
+
+# Writes only to this repository. Nothing here runs code from elsewhere, apart
+# from GitHub's own checkout and Homebrew.
+permissions:
+  contents: write
+
+concurrency:
+  group: update
+
+jobs:
+  update:
+    # Apple Silicon, which is what the app is built for.
+    runs-on: macos-15
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Point the cask at the newest release
+        id: cask
+        run: |
+          tag=$(gh release view --repo realbakari/Capsule-App --json tagName --jq .tagName)
+          sum=$(gh release download "$tag" --repo realbakari/Capsule-App --pattern SHA256SUMS.txt --output - | awk '/-arm64\.dmg$/ { print $1 }')
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$sum" =~ ^[0-9a-f]{64}$ ]]
+          sed -i '' -e "s/^  version .*/  version \"${tag#v}\"/" -e "s/^  sha256 .*/  sha256 \"$sum\"/" Casks/capsule.rb
+          if git diff --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -am "Capsule ${tag#v}"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      # Only for a new version: each install counts as a download on GitHub.
+      - name: Install it as a reader would
+        if: steps.cask.outputs.changed || github.event_name == 'workflow_dispatch'
+        run: |
+          brew install --cask realbakari/tap/capsule
+          brew audit --cask realbakari/tap/capsule
+          spctl --assess --verbose /Applications/Capsule.app
+          test "$(defaults read /Applications/Capsule.app/Contents/Info CFBundleShortVersionString)" = "$(brew list --cask --versions capsule | awk '{ print $2 }')"
+          brew uninstall --cask capsule
+          test ! -e /Applications/Capsule.app
